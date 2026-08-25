@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000">
+<title>Heart & T</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;font-family:Arial,sans-serif}
+#login{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle,#151515,#000 65%)}
+.card{width:min(380px,100%);padding:32px 26px;border:1px solid #292929;border-radius:20px;background:#0c0c0cee;box-shadow:0 20px 70px #000a;text-align:center}
+h1{margin:0 0 8px;font-size:27px}.sub{margin:0 0 22px;color:#999;font-size:14px}
+#password{width:100%;height:48px;padding:0 15px;border:1px solid #333;border-radius:12px;outline:0;background:#080808;color:#fff;font-size:16px;text-align:center}
+#password:focus{border-color:#e00000;box-shadow:0 0 0 3px #d000001f}
+#enter{width:100%;height:48px;margin-top:12px;border:0;border-radius:12px;background:#d40000;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+#enter:hover{background:#ed0000}
+#error{height:19px;margin-top:10px;color:#ff4a4a;font-size:13px}
+#art{position:fixed;inset:0;display:none;background:#000}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<section id="login">
+  <div class="card">
+    <h1>Enter Password</h1>
+    <p class="sub">Enter the password to continue.</p>
+    <input id="password" type="password" autocomplete="off" placeholder="Password">
+    <button id="enter">Enter</button>
+    <div id="error"></div>
+  </div>
+</section>
+
+<main id="art"><canvas id="canvas"></canvas></main>
+
+<script>
+const PASSWORD="you";
+const login=document.getElementById("login");
+const art=document.getElementById("art");
+const password=document.getElementById("password");
+const enter=document.getElementById("enter");
+const error=document.getElementById("error");
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+let W,H,dpr;
+
+enter.onclick=start;
+password.onkeydown=e=>{if(e.key==="Enter")start()};
+
+function start(){
+  if(password.value!==PASSWORD){
+    error.textContent="Wrong password.";
+    password.select();
+    return;
+  }
+  login.style.display="none";
+  art.style.display="block";
+  resize();
+  requestAnimationFrame(drawAnimation);
+}
+
+function resize(){
+  dpr=Math.min(devicePixelRatio||1,2);
+  W=innerWidth; H=innerHeight;
+  canvas.width=W*dpr; canvas.height=H*dpr;
+  canvas.style.width=W+"px"; canvas.style.height=H+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener("resize",()=>{if(art.style.display!=="none")resize()});
+
+function heartPoint(t,s,cx,cy){
+  const x=16*Math.sin(t)**3;
+  const y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+  return {x:cx+x*s,y:cy-y*s};
+}
+
+function buildHeart(cx,cy,s){
+  const p=[],n=420;
+  for(let i=0;i<=n;i++){
+    p.push(heartPoint(Math.PI*2*i/n,s,cx,cy));
+  }
+  return p;
+}
+
+/*
+  Build a true capital T as a continuous polyline:
+  start at the left of the top bar, go to the right,
+  then return to the center and draw the vertical stem.
+*/
+function buildT(cx,top,width,height){
+  const p=[];
+  const half=width/2;
+  const step=Math.max(1.2,width/100);
+
+  // Top bar: left -> right
+  for(let x=-half;x<=half;x+=step){
+    p.push({x:cx+x,y:top});
+  }
+
+  // Return to the center of the bar.
+  p.push({x:cx,y:top});
+
+  // Stem: top -> bottom
+  for(let y=top+step;y<=top+height;y+=step){
+    p.push({x:cx,y:y});
+  }
+
+  return p;
+}
+
+function drawRadial(points,origin,progress,lw){
+  const visible=Math.floor(progress*points.length);
+  ctx.save();
+  ctx.strokeStyle="#ff0000";
+  ctx.lineWidth=lw;
+  ctx.lineCap="round";
+  ctx.shadowColor="rgba(255,0,0,.28)";
+  ctx.shadowBlur=3;
+
+  for(let i=0;i<visible;i++){
+    ctx.beginPath();
+    ctx.moveTo(origin.x,origin.y);
+    ctx.lineTo(points[i].x,points[i].y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function ease(t){return 1-Math.pow(1-t,3)}
+
+function animate(points,origin,duration,lw,done){
+  const start=performance.now();
+
+  function frame(now){
+    const raw=Math.min(1,(now-start)/duration);
+    ctx.clearRect(0,0,W,H);
+    drawRadial(points,origin,ease(raw),lw);
+
+    if(raw<1){
+      requestAnimationFrame(frame);
+    }else{
+      drawRadial(points,origin,1,lw);
+      if(done)done();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function drawAnimation(){
+  ctx.clearRect(0,0,W,H);
+
+  const portrait=H>=W;
+
+  // Slightly smaller heart so there is clear room for T.
+  const scale=portrait
+    ? Math.min(W/48,H/82)
+    : Math.min(W/54,H/74);
+
+  const heartCenter={
+    x:W/2,
+    y:portrait?H*.34:H*.38
+  };
+
+  const heart=buildHeart(heartCenter.x,heartCenter.y,scale);
+  const lw=Math.max(1.1,Math.min(2.1,W/520));
+
+  // Draw heart slowly.
+  animate(heart,heartCenter,4300,lw,()=>{
+    setTimeout(()=>{
+      // Keep the finished heart visible.
+      ctx.clearRect(0,0,W,H);
+      drawRadial(heart,heartCenter,1,lw);
+
+      // Put a clearly recognizable T underneath the heart.
+      const tWidth=Math.min(W*.30,180);
+      const tHeight=Math.min(H*.15,105);
+      const lowestHeart=heartCenter.y+scale*17;
+
+      const tTop=lowestHeart+Math.max(32,H*.035);
+      const t=buildT(W/2,tTop,tWidth,tHeight);
+
+      // Use the center of the T's top bar as the radial origin.
+      const tOrigin={x:W/2,y:tTop};
+
+      animate(t,tOrigin,2100,lw,()=>{
+        // Final state: both remain visible.
+        ctx.clearRect(0,0,W,H);
+        drawRadial(heart,heartCenter,1,lw);
+        drawRadial(t,tOrigin,1,lw);
+      });
+    },700);
+  });
+}
+</script>
+</body>
+</html>
